@@ -14,6 +14,21 @@ struct TimedAnimation {
         assert(!this->textures.empty());
     }
 
+    void setTimes(float delayMs, uint64_t startTimeMs, uint64_t endTimeMs, uint64_t totalDurationMs, bool isReverse) {
+        this->delayMs = delayMs;
+        this->startTimeMs = startTimeMs;
+        this->endTimeMs = endTimeMs;
+        this->totalDurationMs = totalDurationMs;
+        this->isReverse = isReverse;
+    }
+
+    void update(uint64_t currentTimeMs) {
+        assert(totalDurationMs > 0);
+
+        this->currentTimeMs = currentTimeMs;
+        active = (currentTimeMs >= startTimeMs && currentTimeMs < endTimeMs);
+    }
+
     const Texture& currentTexture() const {
         assert(currentTimeMs >= 0 && currentTimeMs < totalDurationMs);
         int correctedTime = currentTimeMs - startTimeMs;
@@ -38,21 +53,6 @@ struct TimedAnimation {
     }
 
     bool isActive() const { return active; }
-
-    void update(uint64_t currentTimeMs) {
-        assert(totalDurationMs > 0);
-
-        this->currentTimeMs = currentTimeMs;
-        active = (currentTimeMs >= startTimeMs && currentTimeMs < endTimeMs);
-    }
-
-    void setTimes(float delayMs, uint64_t startTimeMs, uint64_t endTimeMs, uint64_t totalDurationMs, bool isReverse) {
-        this->delayMs = delayMs;
-        this->startTimeMs = startTimeMs;
-        this->endTimeMs = endTimeMs;
-        this->totalDurationMs = totalDurationMs;
-        this->isReverse = isReverse;
-    }
 
     uint64_t getTotalDurationMs() const {
         return totalDurationMs;
