@@ -186,67 +186,7 @@ bool TextureLoader::loadCountAnimationFromBmpFile(std::string_view fileName, int
         return false;
     }
 
-    int fullHeight = surfacePtr->h;
-    int frameHeight = fullHeight / count;
-    if (fullHeight % count != 0) {
-        LogFmt("Warning in {}: (bmpHeight % framesCount != 0) [bmpHeight: {}, framesCount: {}, frameHeight: {}]",
-               StringUtils::filename(fileName), fullHeight, count, frameHeight);
-    }
-
-    if (transparentColor) {
-        Uint32 key = SDL_MapRGB(SDL_GetPixelFormatDetails(surfacePtr->format), SDL_GetSurfacePalette(surfacePtr.get()), transparentColor->r, transparentColor->g, transparentColor->b);
-        SDL_SetSurfaceColorKey(surfacePtr.get(), true, key);
-    }
-
-    if (count == 1) {
-        Texture texture = Texture::createFromSurface(renderer, surfacePtr.get(), error);
-        if (!texture)
-            return false;
-
-        setTextureModes(texture);
-        outTextures.push_back(std::move(texture));
-        return true;
-    }
-
-    int yOffset = 0;
-    for (int i = 0; i < count; ++i) {
-        SDL_Rect srcRect(0, yOffset, surfacePtr->w, frameHeight);
-
-        std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> subSurfacePtr = {
-            SDL_CreateSurface(srcRect.w, srcRect.h, surfacePtr->format),
-            SDL_DestroySurface
-        };
-        if (!subSurfacePtr) {
-            if (error)
-                *error = SDL_GetError();
-            return false;
-        }
-
-        SDL_SetSurfacePalette(subSurfacePtr.get(), SDL_GetSurfacePalette(surfacePtr.get()));
-
-        // Восстановим прозрачность
-        if (SDL_SurfaceHasColorKey(surfacePtr.get())) {
-            Uint32 key = 0;
-            SDL_GetSurfaceColorKey(surfacePtr.get(), &key);
-            SDL_SetSurfaceColorKey(subSurfacePtr.get(), true, key);
-            SDL_FillSurfaceRect(subSurfacePtr.get(), NULL, key);
-        }
-
-        if (!SDL_BlitSurface(surfacePtr.get(), &srcRect, subSurfacePtr.get(), NULL)) {
-            if (error)
-                *error = SDL_GetError();
-            return false;
-        }
-
-        Texture texture = Texture::createFromSurface(renderer, subSurfacePtr.get(), error);
-        if (!texture)
-            return false;
-
-        setTextureModes(texture);
-        outTextures.push_back(std::move(texture));
-        yOffset += frameHeight;
-    }
-    return true;
+    return loadCountAnimationFromBmpSurface(fileName, surfacePtr.get(), count, renderer, outTextures, transparentColor, error);
 }
 
 bool TextureLoader::loadCountAnimationWithAlphaFromBmpFile(std::string_view fileName, std::string_view alphaFileName, int count, SDL_Renderer* renderer, std::vector<Texture>& outTextures, std::string* error) {
@@ -288,85 +228,38 @@ bool TextureLoader::loadCountAnimationWithAlphaFromBmpFile(std::string_view file
         return false;
     }
 
-    if (combineSurfacePtr) {
-        SDL_Palette* colorPalette = SDL_GetSurfacePalette(surfacePtr.get());
-        // Если прозрачность хранится в палитре альфы, а не в самом индексе
-        // SDL_Palette* alphaPalette = SDL_GetSurfacePalette(surfaceAlphaPtr);
+    SDL_Palette* colorPalette = SDL_GetSurfacePalette(surfacePtr.get());
+    // Если прозрачность хранится в палитре альфы, а не в самом индексе
+    // SDL_Palette* alphaPalette = SDL_GetSurfacePalette(surfaceAlphaPtr);
 
-        const int w = surfacePtr->w;
-        const int h = surfacePtr->h;
+    const int w = surfacePtr->w;
+    const int h = surfacePtr->h;
 
-        const auto* srcPixels   = static_cast<const Uint8*>(surfacePtr->pixels);
-        const auto* alphaPixels = static_cast<const Uint8*>(surfaceAlphaPtr->pixels);
-        auto* dstPixels         = static_cast<Uint8*>(combineSurfacePtr->pixels);
+    const auto* srcPixels   = static_cast<const Uint8*>(surfacePtr->pixels);
+    const auto* alphaPixels = static_cast<const Uint8*>(surfaceAlphaPtr->pixels);
+    auto* dstPixels         = static_cast<Uint8*>(combineSurfacePtr->pixels);
 
-        for (int y = 0; y < h; ++y) {
-            const Uint8* srcRow   = srcPixels + y * surfacePtr->pitch;
-            const Uint8* alphaRow = alphaPixels + y * surfaceAlphaPtr->pitch;
-            auto* dstRow          = reinterpret_cast<Uint32*>(dstPixels + y * combineSurfacePtr->pitch);
+    for (int y = 0; y < h; ++y) {
+        const Uint8* srcRow   = srcPixels + y * surfacePtr->pitch;
+        const Uint8* alphaRow = alphaPixels + y * surfaceAlphaPtr->pitch;
+        auto* dstRow          = reinterpret_cast<Uint32*>(dstPixels + y * combineSurfacePtr->pitch);
 
-            for (int x = 0; x < w; ++x) {
-                Uint8 colorIdx = srcRow[x];
-                Uint8 alphaVal = alphaRow[x];
-                // Если прозрачность в палитре альфы
-                // Uint8 alphaVal = (alphaPalette && alphaRow[x] < alphaPalette->ncolors) ? alphaPalette->colors[alphaRow[x]].r : alphaRow[x];
+        for (int x = 0; x < w; ++x) {
+            Uint8 colorIdx = srcRow[x];
+            Uint8 alphaVal = alphaRow[x];
+            // Если прозрачность в палитре альфы
+            // Uint8 alphaVal = (alphaPalette && alphaRow[x] < alphaPalette->ncolors) ? alphaPalette->colors[alphaRow[x]].r : alphaRow[x];
 
-                SDL_Color c = {0, 0, 0, 255};
-                if (colorPalette && colorIdx < colorPalette->ncolors) {
-                    c = colorPalette->colors[colorIdx];
-                }
-
-                dstRow[x] = SDL_MapSurfaceRGBA(combineSurfacePtr.get(), c.r, c.g, c.b, alphaVal);
+            SDL_Color c = {0, 0, 0, 255};
+            if (colorPalette && colorIdx < colorPalette->ncolors) {
+                c = colorPalette->colors[colorIdx];
             }
+
+            dstRow[x] = SDL_MapSurfaceRGBA(combineSurfacePtr.get(), c.r, c.g, c.b, alphaVal);
         }
     }
 
-    int fullHeight = combineSurfacePtr->h;
-    int frameHeight = fullHeight / count;
-    if (fullHeight % count != 0) {
-        LogFmt("Warning in {}: (bmpHeight % framesCount != 0) [bmpHeight: {}, framesCount: {}, frameHeight: {}]",
-               StringUtils::filename(fileName), fullHeight, count, frameHeight);
-    }
-
-    if (count == 1) {
-        Texture texture = Texture::createFromSurface(renderer, combineSurfacePtr.get(), error);
-        if (!texture)
-            return false;
-
-        setTextureModes(texture);
-        outTextures.push_back(std::move(texture));
-        return true;
-    }
-
-    int yOffset = 0;
-    for (int i = 0; i < count; ++i) {
-        SDL_Rect srcRect(0, yOffset, combineSurfacePtr->w, frameHeight);
-
-        std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> subSurfacePtr = {
-            SDL_CreateSurface(srcRect.w, srcRect.h, combineSurfacePtr->format),
-            SDL_DestroySurface
-        };
-        if (!subSurfacePtr) {
-            if (error)
-                *error = SDL_GetError();
-            return false;
-        }
-
-        if (!SDL_BlitSurface(combineSurfacePtr.get(), &srcRect, subSurfacePtr.get(), NULL)) {
-            if (error)
-                *error = SDL_GetError();
-            return false;
-        }
-
-        Texture texture = Texture::createFromSurface(renderer, subSurfacePtr.get(), error);
-        if (!texture)
-            return false;
-
-        setTextureModes(texture);
-        outTextures.push_back(std::move(texture));
-        yOffset += frameHeight;
-    }
-    return true;
+    return loadCountAnimationFromBmpSurface(fileName, combineSurfacePtr.get(), count, renderer, outTextures, nullptr, error);
 }
 
 bool TextureLoader::loadAnimationFromCsxFile(std::string_view fileName,
@@ -468,6 +361,71 @@ bool TextureLoader::loadAnimationFromCsxFile(std::string_view fileName,
         //SDL_SetTexturePalette(texture.get(), csxParser.metaInfo().pallete);
         setTextureModes(texture);
         outTextures.push_back(std::move(texture));
+    }
+    return true;
+}
+
+bool TextureLoader::loadCountAnimationFromBmpSurface(std::string_view fileName, SDL_Surface* surfacePtr, int count, SDL_Renderer* renderer, std::vector<Texture>& outTextures, const SDL_Color* transparentColor, std::string* error)
+{
+    int fullHeight = surfacePtr->h;
+    int frameHeight = fullHeight / count;
+    if (fullHeight % count != 0) {
+        LogFmt("Warning in {}: (bmpHeight % framesCount != 0) [bmpHeight: {}, framesCount: {}, frameHeight: {}]",
+               StringUtils::filename(fileName), fullHeight, count, frameHeight);
+    }
+
+    if (transparentColor) {
+        Uint32 key = SDL_MapRGB(SDL_GetPixelFormatDetails(surfacePtr->format), SDL_GetSurfacePalette(surfacePtr), transparentColor->r, transparentColor->g, transparentColor->b);
+        SDL_SetSurfaceColorKey(surfacePtr, true, key);
+    }
+
+    if (count == 1) {
+        Texture texture = Texture::createFromSurface(renderer, surfacePtr, error);
+        if (!texture)
+            return false;
+
+        setTextureModes(texture);
+        outTextures.push_back(std::move(texture));
+        return true;
+    }
+
+    int yOffset = 0;
+    for (int i = 0; i < count; ++i) {
+        SDL_Rect srcRect(0, yOffset, surfacePtr->w, frameHeight);
+
+        std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> subSurfacePtr = {
+            SDL_CreateSurface(srcRect.w, srcRect.h, surfacePtr->format),
+            SDL_DestroySurface
+        };
+        if (!subSurfacePtr) {
+            if (error)
+                *error = SDL_GetError();
+            return false;
+        }
+
+        SDL_SetSurfacePalette(subSurfacePtr.get(), SDL_GetSurfacePalette(surfacePtr));
+
+        // Восстановим прозрачность
+        if (SDL_SurfaceHasColorKey(surfacePtr)) {
+            Uint32 key = 0;
+            SDL_GetSurfaceColorKey(surfacePtr, &key);
+            SDL_SetSurfaceColorKey(subSurfacePtr.get(), true, key);
+            SDL_FillSurfaceRect(subSurfacePtr.get(), NULL, key);
+        }
+
+        if (!SDL_BlitSurface(surfacePtr, &srcRect, subSurfacePtr.get(), NULL)) {
+            if (error)
+                *error = SDL_GetError();
+            return false;
+        }
+
+        Texture texture = Texture::createFromSurface(renderer, subSurfacePtr.get(), error);
+        if (!texture)
+            return false;
+
+        setTextureModes(texture);
+        outTextures.push_back(std::move(texture));
+        yOffset += frameHeight;
     }
     return true;
 }

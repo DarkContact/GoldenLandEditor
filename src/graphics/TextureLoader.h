@@ -8,6 +8,7 @@
 
 class Texture;
 struct SDL_Renderer;
+struct SDL_Surface;
 struct SDL_Color;
 
 class TextureLoader {
@@ -39,6 +40,14 @@ private:
                                          SDL_Renderer* renderer,
                                          std::vector<Texture>& outTextures,
                                          std::string* error);
+
+    static bool loadCountAnimationFromBmpSurface(std::string_view fileName,
+                                                 SDL_Surface* surface,
+                                                 int count,
+                                                 SDL_Renderer* renderer,
+                                                 std::vector<Texture>& outTextures,
+                                                 const SDL_Color* transparentColor,
+                                                 std::string* error = nullptr);
 
     static void setTextureModes(Texture& texture);
 };

@@ -161,7 +161,7 @@ void MdfViewer::update(bool& showWindow, SDL_Renderer* renderer, std::string_vie
                                                                              animDesc.framesCount,
                                                                              renderer,
                                                                              result,
-                                                                             (maskAnimationPath ? &transparentColor : nullptr),
+                                                                             (maskAnimationPath ? nullptr : &transparentColor),
                                                                              &m_uiError))
                                                                          {
                                                                              return std::nullopt;
