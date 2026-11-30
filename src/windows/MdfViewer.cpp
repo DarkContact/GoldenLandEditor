@@ -146,6 +146,10 @@ void MdfViewer::update(bool& showWindow, SDL_Renderer* renderer, std::string_vie
                                     animation.alphaValue = animDesc.params.front().alpha * 255.0f;
 
                                     std::string animationPath = std::format("{}/magic/bitmap/{}", rootDirectory, animDesc.animationPath);
+                                    std::optional<std::string> maskAnimationPath;
+                                    if (!animDesc.maskAnimationPath.empty()) {
+                                        maskAnimationPath = std::format("{}/magic/bitmap/{}", rootDirectory, animDesc.maskAnimationPath);
+                                    }
                                     SDL_Color transparentColor = {255, 0, 255, 255};
 
                                     const std::vector<Texture>* textures
@@ -153,10 +157,11 @@ void MdfViewer::update(bool& showWindow, SDL_Renderer* renderer, std::string_vie
                                                                      [&]() -> std::optional<std::vector<Texture>> {
                                                                          std::vector<Texture> result;
                                                                          if (!TextureLoader::loadCountAnimationFromFile(animationPath,
+                                                                             maskAnimationPath,
                                                                              animDesc.framesCount,
                                                                              renderer,
                                                                              result,
-                                                                             (animDesc.maskAnimationPath.empty() ? &transparentColor : nullptr),
+                                                                             (maskAnimationPath ? &transparentColor : nullptr),
                                                                              &m_uiError))
                                                                          {
                                                                              return std::nullopt;
