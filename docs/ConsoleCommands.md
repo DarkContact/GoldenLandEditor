@@ -148,7 +148,7 @@
 | gv_relax_time_factor         | var  | ----- |                                                                    |
 | gv_run_always                | var  | ----- |                                                                    |
 | gv_scroll_speed              | var  | ----- |                                                                    |
-| gv_seconds_per_turn          | var  | ----- |                                                                    |
+| gv_seconds_per_turn          | var  | ----- | Влияет на продолжительность в ходах зелий и еды                    |
 | gv_skip_logo                 | var  | -H--- |                                                                    |
 | gv_sound_eax                 | var  | ----- |                                                                    |
 | gv_sound_effect_vol          | var  | ----- |                                                                    |
