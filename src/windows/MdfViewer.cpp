@@ -134,16 +134,15 @@ void MdfViewer::update(bool& showWindow, SDL_Renderer* renderer, std::string_vie
                                 int animationIndex = 0;
                                 for (const auto& animDesc : layerDesc.animations) {
                                     auto& animation = animationLayer[animationIndex];
-                                    animation.setTimes(animDesc.params.front().delayMs,
-                                                       animDesc.startTimeMs,
+                                    animation.setTimes(animDesc.startTimeMs,
                                                        animDesc.endTimeMs,
                                                        mdfData.totalDurationMs,
-                                                       animDesc.isReverse == 1);
+                                                       animDesc.isReverse == 1,
+                                                       animDesc.params);
 
                                     animation.xOffset = animDesc.xOffset;
                                     animation.yOffset = animDesc.yOffset;
                                     animation.flags = animDesc.params.front().flags;
-                                    animation.alphaValue = animDesc.params.front().alpha * 255.0f;
 
                                     std::string animationPath = std::format("{}/magic/bitmap/{}", rootDirectory, animDesc.animationPath);
                                     std::optional<std::string> maskAnimationPath;

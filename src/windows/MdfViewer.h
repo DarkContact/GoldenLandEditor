@@ -36,7 +36,6 @@ private:
         int xOffset;
         int yOffset;
         int32_t flags;
-        Uint8 alphaValue;
 
         Uint32 blendMode() {
             if (flags == 256) {
@@ -66,7 +65,7 @@ private:
             if (flags == 128) return 255; // +
             if (flags == 64) return 64; // До конца непонятно что за режим, потому эмулируем его через полупрозрачность
             if (flags == 32) return 255; // Вероятно обозначает наличие маски (lght_sanctity)
-            if (flags == 16) return alphaValue;  // +
+            if (flags == 16) return this->currentAlpha() * 255.0f;  // +
             if (flags == 8) return 255;   // +
             return 255;
         }
