@@ -248,7 +248,7 @@ void MdfViewer::update(bool& showWindow, SDL_Renderer* renderer, std::string_vie
                             ImGui::SetCursorScreenPos(animationPos);
 
                             SDL_SetTextureBlendMode(currentTexture.get(), animation.blendMode());
-                            ImVec4 tintColor{1, 1, 1, animation.alpha() / 255.0f};
+                            ImVec4 tintColor{1, 1, 1, animation.alpha()};
                             ImGui::ImageWithBg((ImTextureID)currentTexture.get(),
                                                ImVec2(currentTexture->w, currentTexture->h),
                                                ImVec2(0, 0), ImVec2(1, 1), m_bgColor, tintColor);
