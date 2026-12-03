@@ -7,6 +7,7 @@
 #include "SDL3/SDL_surface.h"
 
 #include "utils/TracyProfiler.h"
+#include "utils/FileUtils.h"
 #include "utils/IoUtils.h"
 
 using namespace IoUtils;
@@ -19,6 +20,13 @@ union ColorData {
         uint8_t r;
         uint8_t a;
     };
+};
+
+enum CsxCommand : uint8_t {
+    kEscape = 107,
+    kAlpha = 105,
+    kFillColor = 106,
+    kFillAlpha = 108
 };
 
 CSX_Parser::CSX_Parser(std::span<uint8_t> buffer) :
@@ -225,4 +233,119 @@ void CSX_Parser::decodeLine(std::span<const uint8_t> bytes, size_t byteIndex, st
 
 const CsxMetaInfo& CSX_Parser::metaInfo() const {
     return m_metaInfo;
+}
+
+bool CSX_Parser::save(std::string_view path, SDL_Surface* surface, std::string* error) {
+    Tracy_ZoneScoped;
+    if (surface->format != SDL_PIXELFORMAT_INDEX8) {
+        if (error)
+            *error = "Unsupport pixel format. (Only index palette supported)";
+        return false;
+    }
+
+    SDL_Palette* palette = SDL_GetSurfacePalette(surface);
+    assert(palette->ncolors >= 1);
+    assert(surface->w >= 2);
+    assert(surface->h >= 2);
+
+    std::vector<uint8_t> saveData;
+    saveData.reserve(1024); // 1KB
+
+    writeUInt32(saveData, palette->ncolors);
+
+    // Первый цвет в палитре будет цветом заливки
+    ColorData fillColor;
+    const uint8_t FILL_COLOR_INDEX = 0;
+    fillColor.r = palette->colors[FILL_COLOR_INDEX].r;
+    fillColor.g = palette->colors[FILL_COLOR_INDEX].g;
+    fillColor.b = palette->colors[FILL_COLOR_INDEX].b;
+    fillColor.a = palette->colors[FILL_COLOR_INDEX].a;
+    writeUInt32(saveData, fillColor.u32);
+
+    for (int i = 0; i < palette->ncolors; ++i) {
+        ColorData color;
+        color.r = palette->colors[i].r;
+        color.g = palette->colors[i].g;
+        color.b = palette->colors[i].b;
+        color.a = palette->colors[i].a;
+        writeUInt32(saveData, color.u32);
+    }
+
+    writeUInt32(saveData, surface->w);
+    writeUInt32(saveData, surface->h);
+
+    auto lineOffsetsBegin = std::distance(saveData.begin(), saveData.end());
+    saveData.insert(saveData.end(), (surface->h + 1) * 4, 0); // Подготовим память для lineOffsets
+
+    // Формируем данные с компрессией
+    std::vector<uint8_t> line;
+    line.reserve(surface->w * 2);
+
+    uint32_t lineOffset = 0;
+    for (int y = 0; y < surface->h; ++y) {
+        line.clear();
+        const uint8_t* row = static_cast<const uint8_t*>(surface->pixels) + y * surface->pitch;
+
+        auto flushLine = [&line](uint16_t lastColor, uint16_t rle) {
+            if (rle == 1) {
+                switch (lastColor) {
+                    case kEscape:
+                    case kAlpha:
+                    case kFillColor:
+                    case kFillAlpha: {
+                        line.push_back(kEscape);
+                        line.push_back(lastColor);
+                        break;
+                    }
+                    case FILL_COLOR_INDEX: {
+                        line.push_back(kAlpha);
+                        break;
+                    }
+                    default: {
+                        line.push_back(lastColor);
+                        break;
+                    }
+                }
+            } else {
+                switch (lastColor) {
+                    case FILL_COLOR_INDEX: {
+                        line.push_back(kFillAlpha);
+                        line.push_back(rle);
+                        break;
+                    }
+                    default: {
+                        line.push_back(kFillColor);
+                        line.push_back(lastColor);
+                        line.push_back(rle);
+                        break;
+                    }
+                }
+            }
+        };
+
+        uint16_t rle = 1;
+        uint16_t lastColor = row[0];
+        for (int x = 1; x < surface->w; ++x) {
+            uint8_t color = row[x];
+            if (color == lastColor && rle < 255) {
+                ++rle;
+            } else {
+                flushLine(lastColor, rle);
+                lastColor = color;
+                rle = 1;
+            }
+        }
+        flushLine(lastColor, rle);
+
+        size_t offset = lineOffsetsBegin + (y * sizeof(uint32_t));
+        std::memcpy(saveData.data() + offset, &lineOffset, sizeof(uint32_t));
+        saveData.insert(saveData.end(), line.cbegin(), line.cend());
+
+        lineOffset += line.size();
+    }
+
+    size_t offset = lineOffsetsBegin + (surface->h * sizeof(uint32_t));
+    std::memcpy(saveData.data() + offset, &lineOffset, sizeof(uint32_t));
+
+    return FileUtils::saveFile(path, saveData, error);
 }

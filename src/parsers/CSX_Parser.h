@@ -31,6 +31,8 @@ public:
 
     const CsxMetaInfo& metaInfo() const;
 
+    static bool save(std::string_view path, SDL_Surface* surface, std::string* error);
+
 private:
     void decodeLine(std::span<const uint8_t> bytes, size_t byteIndex,
                     std::span<uint8_t> pixels, size_t pixelIndex,
