@@ -19,6 +19,10 @@ public:
                 const std::map<int, std::string>& dialogPhrases,
                 const StringHashTable<AgeVariable_t>& globalVars);
 
+    void renderDecompiledWindow(bool needUpdate,
+                                const std::map<int, std::string>& dialogPhrases,
+                                const StringHashTable<AgeVariable_t>& globalVars);
+
     void injectPlaySoundAndGeneratePhrases(std::string_view saveRootDirectory, std::string_view rootDirectory, const std::vector<std::string>& csFiles);
 
 private:
@@ -33,6 +37,9 @@ private:
     bool m_showOnlyFunctions = false;
     bool m_showDialogPhrases = true;
     bool m_showExecuteWindow = false;
+
+    bool m_showDecompiledWindow = false;
+    std::string m_decompiledCode;
 
     bool m_onceWhenOpen = false;
     bool m_onceWhenClose = true;

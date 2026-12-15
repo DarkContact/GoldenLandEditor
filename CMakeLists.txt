@@ -122,6 +122,8 @@ add_executable(GoldenLandEditor WIN32
     src/parsers/PAD_Parser.h
     src/parsers/PAD_Parser.cpp
     src/graphics/PersonAnimation.h
+    src/CsDecompiler.h
+    src/CsDecompiler.cpp
 )
 
 target_sources(GoldenLandEditor PRIVATE

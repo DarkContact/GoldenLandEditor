@@ -13,6 +13,7 @@
 #include "utils/DebugLog.h"
 
 #include "CsExecutorViewer.h"
+#include "CsDecompiler.h"
 
 CsViewer::CsViewer() {}
 
@@ -154,9 +155,21 @@ void CsViewer::update(bool& showWindow,
         ImGui::SameLine();
         ImGui::Text("Executed: %.2f%%", m_csExecutorViewer.executedPercent());
 
+        ImGui::SameLine();
+        if (!m_csData.nodes.empty()) {
+            ImGui::BeginDisabled(m_showDecompiledWindow);
+            if (ImGui::Button("Decompile")) {
+                m_showDecompiledWindow = true;
+                m_decompiledCode = CS_Decompiler::decompile(m_csData, true, dialogPhrases);
+            }
+            ImGui::EndDisabled();
+        }
+
         ImGui::EndChild();
 
         ImGui::End();
+
+        renderDecompiledWindow(needUpdate, dialogPhrases, globalVars);
 
         if (m_selectedIndex >= 0) {
             m_csExecutorViewer.update(m_showExecuteWindow,
@@ -165,7 +178,7 @@ void CsViewer::update(bool& showWindow,
                                       m_csData.nodes,
                                       dialogPhrases,
                                       globalVars);
-        }
+        } 
     }
 
     // Очистка
@@ -177,9 +190,53 @@ void CsViewer::update(bool& showWindow,
         m_textFilterString.Clear();
         m_funcNodes.clear();
         m_showExecuteWindow = false;
+        m_showDecompiledWindow = false;
         m_onceWhenOpen = false;
         m_onceWhenClose = true;
     }
+}
+
+void CsViewer::renderDecompiledWindow(bool needUpdate,
+                                      const std::map<int, std::string>& dialogPhrases,
+                                      const StringHashTable<AgeVariable_t>& globalVars) {
+    if (!m_showDecompiledWindow) {
+        return;
+    }
+
+    ImGui::SetNextWindowSize(ImVec2(650, 500), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Decompiled Age Script", &m_showDecompiledWindow)) {
+        // Верхняя панель действий
+        if (ImGui::Button("Copy to Clipboard")) {
+            ImGui::SetClipboardText(m_decompiledCode.c_str());
+        }
+
+        // TODO: CS_Decompiler::decompileToFile
+
+        // ImGui::SameLine();
+        // if (ImGui::Button("Save as .scr...")) {
+        // }
+
+        if (needUpdate) {
+            m_decompiledCode = CS_Decompiler::decompile(
+                m_csData,
+                m_showDialogPhrases,
+                dialogPhrases/*,*/
+                /*globalVars*/
+            );
+        }
+
+        ImGui::Separator();
+
+        ImVec2 availSize = ImGui::GetContentRegionAvail();
+        ImGui::InputTextMultiline(
+            "##DecompiledSource",
+            m_decompiledCode.data(),
+            m_decompiledCode.size() + 1,
+            availSize,
+            ImGuiInputTextFlags_ReadOnly
+        );
+    }
+    ImGui::End();
 }
 
 void CsViewer::injectPlaySoundAndGeneratePhrases(std::string_view saveRootDirectory, std::string_view rootDirectory, const std::vector<std::string>& csFiles)
