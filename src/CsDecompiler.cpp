@@ -255,8 +255,7 @@ private:
 
     // Поиск ближайшей точки слияния веток TRUE и FALSE
     int32_t findMergeNode(int32_t trueBranch, int32_t falseBranch) const {
-        if (trueBranch == -1) return falseBranch;
-        if (falseBranch == -1) return trueBranch;
+        if (trueBranch == -1 || falseBranch == -1) return -1;
         if (trueBranch == falseBranch) return trueBranch;
 
         std::set<int32_t> reachableFromFalse = collectReachable(falseBranch);
