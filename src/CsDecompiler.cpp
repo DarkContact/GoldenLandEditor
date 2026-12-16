@@ -19,7 +19,7 @@ public:
         const std::vector<CS_Node>& nodes,
         bool showDialogPhrases,
         const std::map<int, std::string>& sdbDialogStrings,
-        const std::set<std::string>& externalVars
+        const std::set<std::string_view>& externalVars
     )
         : m_nodes(nodes)
         , m_showDialogPhrases(showDialogPhrases)
@@ -77,7 +77,7 @@ private:
     const std::vector<CS_Node>& m_nodes;
     bool m_showDialogPhrases;
     const std::map<int, std::string>& m_sdbDialogStrings;
-    const std::set<std::string>& m_externalVars;
+    const std::set<std::string_view>& m_externalVars;
 
     // Храним типы как string_view (литералы "int", "float", "string") без аллокаций
     std::unordered_map<std::string, std::string_view> m_variables;
@@ -460,31 +460,11 @@ std::string CS_Decompiler::decompile(
     const CS_Data& data,
     bool showDialogPhrases,
     const std::map<int, std::string>& sdbDialogStrings,
-    const std::set<std::string>& externalVars)
+    const std::set<std::string_view>& externalVars)
 {
     Tracy_ZoneScoped;
 
     DecompilerContext ctx(data.nodes, showDialogPhrases, sdbDialogStrings, externalVars);
     return ctx.run();
-}
-
-bool CS_Decompiler::decompileToFile(
-    std::string_view scrPath,
-    const CS_Data& data,
-    std::string* error,
-    bool showDialogPhrases,
-    const std::map<int, std::string>& sdbDialogStrings,
-    const std::set<std::string>& externalVars) 
-{
-    Tracy_ZoneScoped;
-
-    std::string utf8Text = decompile(data, showDialogPhrases, sdbDialogStrings, externalVars);
-    std::string win1251Text = StringUtils::decodeUtf8ToWin1251(utf8Text);
-
-    std::span<const uint8_t> bytes(
-        reinterpret_cast<const uint8_t*>(win1251Text.data()),
-        win1251Text.size()
-    );
-    return FileUtils::saveFile(scrPath, bytes, error);
 }
 

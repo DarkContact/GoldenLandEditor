@@ -210,11 +210,16 @@ void CsViewer::renderDecompiledWindow(bool needUpdate,
         return;
 
     if (needUpdate) {
+        std::set<std::string_view> externalVars;
+        for (const auto& [key, _] : globalVars) {
+            externalVars.insert(key);
+        }
+
         m_decompiledCode = CS_Decompiler::decompile(
             m_csData,
             m_showDialogPhrases,
-            dialogPhrases/*,*/
-            /*globalVars*/
+            dialogPhrases,
+            externalVars
         );
 
         StringUtils::formatToBuffer(m_titleDecompiledBuffer, "CS Decompiler ({})###CsDecompilerViewer", title);
