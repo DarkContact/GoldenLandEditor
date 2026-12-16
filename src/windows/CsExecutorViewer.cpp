@@ -18,17 +18,20 @@ void CsExecutorViewer::update(bool& showWindow,
                               const std::map<int, std::string>& dialogsPhrases,
                               const StringHashTable<AgeVariable_t>& globalVars)
 {
+    if (!showWindow)
+        return;
+
     if (needUpdate) {
         m_pExecutor = std::make_unique<CsExecutor>(nodes, globalVars);
         m_isDialog = false;
         needUpdate = false;
+
+        StringUtils::formatToBuffer(m_titleBuffer, "CS Executor ({})###CsExecutorViewer", title);
     }
 
-    if (showWindow && m_pExecutor && !nodes.empty()) {
+    if (m_pExecutor && !nodes.empty()) {
         ImGui::SetNextWindowSize({600, 500}, ImGuiCond_FirstUseEver);
-        char titleBuffer[512];
-        StringUtils::formatToBuffer(titleBuffer, "{}###CsExecutorViewer", title);
-        if (ImGui::Begin(titleBuffer, &showWindow, ImGuiWindowFlags_HorizontalScrollbar)) {
+        if (ImGui::Begin(m_titleBuffer, &showWindow, ImGuiWindowFlags_HorizontalScrollbar)) {
 
             if (ImGui::CollapsingHeader("Hero"))
             {

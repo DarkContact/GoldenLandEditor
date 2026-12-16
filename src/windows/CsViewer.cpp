@@ -148,6 +148,7 @@ void CsViewer::update(bool& showWindow,
             ImGui::BeginDisabled(m_showExecuteWindow);
             if (ImGui::Button("Execute")) {
                 m_showExecuteWindow = true;
+                needUpdate = true;
             }
             ImGui::EndDisabled();
         }
@@ -160,7 +161,7 @@ void CsViewer::update(bool& showWindow,
             ImGui::BeginDisabled(m_showDecompiledWindow);
             if (ImGui::Button("Decompile")) {
                 m_showDecompiledWindow = true;
-                m_decompiledCode = CS_Decompiler::decompile(m_csData, true, dialogPhrases);
+                needUpdate = true;
             }
             ImGui::EndDisabled();
         }
@@ -169,12 +170,17 @@ void CsViewer::update(bool& showWindow,
 
         ImGui::End();
 
-        renderDecompiledWindow(needUpdate, dialogPhrases, globalVars);
-
         if (m_selectedIndex >= 0) {
+            std::string_view title = csFiles[m_selectedIndex];
+
+            renderDecompiledWindow(needUpdate,
+                                   title,
+                                   dialogPhrases,
+                                   globalVars);
+
             m_csExecutorViewer.update(m_showExecuteWindow,
                                       needUpdate,
-                                      csFiles[m_selectedIndex],
+                                      title,
                                       m_csData.nodes,
                                       dialogPhrases,
                                       globalVars);
@@ -197,32 +203,28 @@ void CsViewer::update(bool& showWindow,
 }
 
 void CsViewer::renderDecompiledWindow(bool needUpdate,
+                                      std::string_view title,
                                       const std::map<int, std::string>& dialogPhrases,
                                       const StringHashTable<AgeVariable_t>& globalVars) {
-    if (!m_showDecompiledWindow) {
+    if (!m_showDecompiledWindow)
         return;
+
+    if (needUpdate) {
+        m_decompiledCode = CS_Decompiler::decompile(
+            m_csData,
+            m_showDialogPhrases,
+            dialogPhrases/*,*/
+            /*globalVars*/
+        );
+
+        StringUtils::formatToBuffer(m_titleDecompiledBuffer, "CS Decompiler ({})###CsDecompilerViewer", title);
     }
 
     ImGui::SetNextWindowSize(ImVec2(650, 500), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Decompiled Age Script", &m_showDecompiledWindow)) {
+    if (ImGui::Begin(m_titleDecompiledBuffer, &m_showDecompiledWindow)) {
         // Верхняя панель действий
         if (ImGui::Button("Copy to Clipboard")) {
             ImGui::SetClipboardText(m_decompiledCode.c_str());
-        }
-
-        // TODO: CS_Decompiler::decompileToFile
-
-        // ImGui::SameLine();
-        // if (ImGui::Button("Save as .scr...")) {
-        // }
-
-        if (needUpdate) {
-            m_decompiledCode = CS_Decompiler::decompile(
-                m_csData,
-                m_showDialogPhrases,
-                dialogPhrases/*,*/
-                /*globalVars*/
-            );
         }
 
         ImGui::Separator();

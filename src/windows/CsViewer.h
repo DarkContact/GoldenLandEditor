@@ -20,6 +20,7 @@ public:
                 const StringHashTable<AgeVariable_t>& globalVars);
 
     void renderDecompiledWindow(bool needUpdate,
+                                std::string_view title,
                                 const std::map<int, std::string>& dialogPhrases,
                                 const StringHashTable<AgeVariable_t>& globalVars);
 
@@ -39,6 +40,7 @@ private:
     bool m_showExecuteWindow = false;
 
     bool m_showDecompiledWindow = false;
+    char m_titleDecompiledBuffer[512];
     std::string m_decompiledCode;
 
     bool m_onceWhenOpen = false;
