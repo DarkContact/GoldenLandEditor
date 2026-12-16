@@ -1,5 +1,6 @@
 #include "CsDecompiler.h"
 
+#include <unordered_map>
 #include <format>
 #include <cmath>
 #include <vector>
@@ -24,7 +25,16 @@ public:
         , m_showDialogPhrases(showDialogPhrases)
         , m_sdbDialogStrings(sdbDialogStrings)
         , m_externalVars(externalVars)
-    {}
+    {
+        const size_t n = m_nodes.size();
+        if (n > 0) {
+            m_visited.resize(n, 0);
+            m_usedLabels.resize(n, 0);
+            m_bfsMark.resize(n, 0);
+            m_bfsQueue.reserve(std::min<size_t>(n, 256));
+            precomputeTargets();
+        }
+    }
 
     std::string run() {
         if (m_nodes.empty()) {
@@ -40,16 +50,23 @@ public:
         std::string result;
         result.reserve(body.size() + m_variables.size() * 24);
 
-        bool hasLocalVars = false;
-        for (const auto& [name, type] : m_variables) {
-            if (!m_externalVars.contains(name)) {
-                result += std::format("{} {};\n", type, name);
-                hasLocalVars = true;
+        if (!m_variables.empty()) {
+            // Сортируем переменные один раз в конце для детерминированного вывода
+            std::vector<std::pair<std::string_view, std::string_view>> sortedVars;
+            sortedVars.reserve(m_variables.size());
+            for (const auto& [name, type] : m_variables) {
+                if (!m_externalVars.contains(name)) {
+                    sortedVars.emplace_back(name, type);
+                }
             }
-        }
 
-        if (hasLocalVars) {
-            result += '\n';
+            if (!sortedVars.empty()) {
+                std::ranges::sort(sortedVars, {}, &std::pair<std::string_view, std::string_view>::first);
+                for (const auto& [name, type] : sortedVars) {
+                    std::format_to(std::back_inserter(result), "{} {};\n", type, name);
+                }
+                result += '\n';
+            }
         }
 
         result += body;
@@ -62,36 +79,77 @@ private:
     const std::map<int, std::string>& m_sdbDialogStrings;
     const std::set<std::string>& m_externalVars;
 
-    std::map<std::string, std::string> m_variables;
-    std::set<int32_t> m_visited;
-    std::set<int32_t> m_usedLabels;
+    // Храним типы как string_view (литералы "int", "float", "string") без аллокаций
+    std::unordered_map<std::string, std::string_view> m_variables;
+
+    // Плоские структуры вместо std::set<int32_t>
+    std::vector<int32_t> m_resolvedTargets;
+    std::vector<uint8_t> m_visited;
+    std::vector<uint8_t> m_usedLabels;
+
+    // Переиспользуемые буферы для BFS без выделения памяти на каждый if/else
+    mutable std::vector<uint32_t> m_bfsMark;
+    mutable uint32_t m_bfsGen = 0;
+    mutable std::vector<int32_t> m_bfsQueue;
+
+    // Буфер для отступов, чтобы не создавать std::string при каждом рекурсивном вызове
+    static constexpr std::string_view kSpaces =
+        "                                                                "
+        "                                                                ";
+
+    static void appendIndent(std::string& out, int indent) {
+        size_t count = static_cast<size_t>(indent) * 4;
+        while (count > 0) {
+            size_t chunk = std::min(count, kSpaces.size());
+            out.append(kSpaces.data(), chunk);
+            count -= chunk;
+        }
+    }
+
+    void precomputeTargets() {
+        const int32_t n = static_cast<int32_t>(m_nodes.size());
+        m_resolvedTargets.resize(n);
+
+        // Временный массив для детекции циклов прыжков за O(1)
+        std::vector<uint32_t> seenGen(n, 0);
+        uint32_t gen = 0;
+
+        for (int32_t i = 0; i < n; ++i) {
+            ++gen;
+            int32_t curr = i;
+            while (curr >= 0 && curr < n && m_nodes[curr].opcode == kJmp) {
+                if (seenGen[curr] == gen) {
+                    break;
+                }
+                seenGen[curr] = gen;
+                curr = (m_nodes[curr].c != -1) ? m_nodes[curr].c : m_nodes[curr].d;
+            }
+            m_resolvedTargets[i] = curr;
+        }
+    }
+
+    int32_t resolveTarget(int32_t idx) const noexcept {
+        if (idx >= 0 && idx < static_cast<int32_t>(m_resolvedTargets.size())) {
+            return m_resolvedTargets[idx];
+        }
+        return idx;
+    }
 
     void registerVariable(const std::string& name, std::string_view type) {
         if (name.empty()) {
             return;
         }
-        auto it = m_variables.find(name);
-        if (it == m_variables.end()) {
-            m_variables.emplace(name, type);
-        } else if (type == "float" && it->second == "int") {
-            it->second = "float";
-        } else if (type == "string") {
-            it->second = "string";
-        }
-    }
-
-    int32_t resolveTarget(int32_t idx) const {
-        std::set<int32_t> seen;
-        while (idx >= 0 && idx < static_cast<int32_t>(m_nodes.size()) && m_nodes[idx].opcode == kJmp) {
-            if (!seen.insert(idx).second) {
-                break;
+        auto [it, inserted] = m_variables.try_emplace(name, type);
+        if (!inserted) {
+            if (type == "float" && it->second == "int") {
+                it->second = "float";
+            } else if (type == "string") {
+                it->second = "string";
             }
-            idx = (m_nodes[idx].c != -1) ? m_nodes[idx].c : m_nodes[idx].d;
         }
-        return idx;
     }
 
-    static int getPrecedence(int32_t opcode) noexcept {
+    static constexpr int getPrecedence(int32_t opcode) noexcept {
         switch (opcode) {
             case 0: return 1;  // ||
             case 1: return 2;  // ^^
@@ -108,22 +166,22 @@ private:
         }
     }
 
-    std::string buildDialogComment(int32_t exprIdx) const {
+    void appendDialogComment(int32_t exprIdx, std::string& out) const {
         if (!m_showDialogPhrases || m_sdbDialogStrings.empty()) {
-            return {};
+            return;
         }
         if (exprIdx < 0 || exprIdx >= static_cast<int32_t>(m_nodes.size())) {
-            return {};
+            return;
         }
 
         const auto& node = m_nodes[exprIdx];
         if (node.opcode != kFunc) {
-            return {};
+            return;
         }
 
         std::string_view funcName = csFuncToString(node.value);
         if (funcName != "D_Say" && funcName != "D_Answer") {
-            return {};
+            return;
         }
 
         int32_t argIdx = node.args[0];
@@ -131,67 +189,89 @@ private:
             int phraseId = static_cast<int>(m_nodes[argIdx].value);
             auto it = m_sdbDialogStrings.find(phraseId);
             if (it != m_sdbDialogStrings.cend()) {
-                return std::format(" // {}", it->second);
+                std::format_to(std::back_inserter(out), " // {}", it->second);
             }
         }
-        return {};
     }
 
-    std::string decompileExpr(int32_t idx, int parentPrec = 0) {
+    // Пишем выражение напрямую в выходной буфер без создания промежуточных std::string
+    void decompileExprTo(int32_t idx, std::string& out, int parentPrec = 0) {
         if (idx < 0 || idx >= static_cast<int32_t>(m_nodes.size())) {
-            return {};
+            return;
         }
 
         const auto& node = m_nodes[idx];
 
         if (node.opcode >= 0 && node.opcode <= 18) {
             int prec = getPrecedence(node.opcode);
-            std::string lhs = decompileExpr(node.a, prec);
-            std::string rhs = decompileExpr(node.b, prec + 1);
-            std::string expr = std::format("{} {} {}", lhs, csOpcodeToString(node.opcode), rhs);
-            return (prec < parentPrec) ? std::format("({})", expr) : expr;
+            bool needParens = (prec < parentPrec);
+            if (needParens) out += '(';
+
+            decompileExprTo(node.a, out, prec);
+            std::format_to(std::back_inserter(out), " {} ", csOpcodeToString(node.opcode));
+            decompileExprTo(node.b, out, prec + 1);
+
+            if (needParens) out += ')';
+            return;
         }
 
         if (node.opcode == 19 || node.opcode == 20) {
-            return std::format("{}({})", csOpcodeToString(node.opcode), decompileExpr(node.a, 100));
+            std::format_to(std::back_inserter(out), "{}(", csOpcodeToString(node.opcode));
+            decompileExprTo(node.a, out, 100);
+            out += ')';
+            return;
         }
 
         switch (node.opcode) {
             case kNumberVarName: {
                 std::string name = std::format("var_{}", node.value);
                 registerVariable(name, "int");
-                return name;
+                out += name;
+                break;
             }
             case kStringLiteral: {
                 char buffer[512];
                 buffer[0] = '\0';
                 StringUtils::decodeWin1251ToUtf8Buffer(node.text, buffer);
-                return std::format("\"{}\"", buffer);
+                std::format_to(std::back_inserter(out), "\"{}\"", buffer);
+                break;
             }
             case kStringVarName: {
                 registerVariable(node.text, "int");
-                return node.text;
+                out += node.text;
+                break;
             }
             case kNumberLiteral: {
-                return std::format("{}", node.value);
+                std::format_to(std::back_inserter(out), "{}", node.value);
+                break;
             }
             case kFunc: {
-                std::string_view funcName = csFuncToString(node.value);
-                std::string argsStr;
+                std::format_to(std::back_inserter(out), "{}(", csFuncToString(node.value));
+                bool first = true;
                 for (int32_t argIdx : node.args) {
                     if (argIdx == -1) {
                         break;
                     }
-                    if (!argsStr.empty()) {
-                        argsStr += ", ";
+                    if (!first) {
+                        out += ", ";
                     }
-                    argsStr += decompileExpr(argIdx, 0);
+                    first = false;
+                    decompileExprTo(argIdx, out, 0);
                 }
-                return std::format("{}({})", funcName, argsStr);
+                out += ')';
+                break;
             }
             default:
-                return std::format("/* unknown_op_{} */", node.opcode);
+                std::format_to(std::back_inserter(out), "/* unknown_op_{} */", node.opcode);
+                break;
         }
+    }
+
+    // Вспомогательная обёртка только для случаев, когда нужно имя переменной (kAssign)
+    std::string decompileExpr(int32_t idx, int parentPrec = 0) {
+        std::string res;
+        decompileExprTo(idx, res, parentPrec);
+        return res;
     }
 
     bool isConditionalBranch(const CS_Node& node) const noexcept {
@@ -199,122 +279,101 @@ private:
         return canBranch && (node.c != -1 || node.d != -1);
     }
 
-    int32_t getNextInstruction(const CS_Node& node) const {
+    int32_t getNextInstruction(const CS_Node& node) const noexcept {
         int32_t rawNext = (node.c != -1) ? node.c : node.d;
         return resolveTarget(rawNext);
     }
 
-    std::vector<int32_t> getReachableChain(int32_t startIdx) const {
-        std::vector<int32_t> chain;
-        std::set<int32_t> seen;
-        int32_t curr = resolveTarget(startIdx);
-
-        while (curr >= 0 && curr < static_cast<int32_t>(m_nodes.size()) && seen.insert(curr).second) {
-            chain.push_back(curr);
-            const auto& node = m_nodes[curr];
-            if (isConditionalBranch(node)) {
-                curr = findMergeNode(resolveTarget(node.c), resolveTarget(node.d));
-            } else {
-                curr = getNextInstruction(node);
-            }
-        }
-        return chain;
-    }
-
-    std::set<int32_t> collectReachable(int32_t startIdx) const {
-        std::set<int32_t> reachable;
-        std::vector<int32_t> queue;
-
-        int32_t start = resolveTarget(startIdx);
-        if (start >= 0 && start < static_cast<int32_t>(m_nodes.size())) {
-            reachable.insert(start);
-            queue.push_back(start);
-        }
-
-        size_t head = 0;
-        while (head < queue.size()) {
-            int32_t curr = queue[head++];
-            const auto& node = m_nodes[curr];
-
-            auto enqueue = [&](int32_t nextRaw) {
-                int32_t next = resolveTarget(nextRaw);
-                if (next >= 0 && next < static_cast<int32_t>(m_nodes.size()) && reachable.insert(next).second) {
-                    queue.push_back(next);
-                }
-            };
-
-            if (isConditionalBranch(node)) {
-                enqueue(node.c);
-                enqueue(node.d);
-            } else if (node.opcode == kAssign || node.opcode == kFunc) {
-                enqueue((node.c != -1) ? node.c : node.d);
-            }
-        }
-        return reachable;
-    }
-
-    // Поиск ближайшей точки слияния веток TRUE и FALSE
+    // Поиск ближайшей точки слияния веток TRUE и FALSE без аллокаций в куче
     int32_t findMergeNode(int32_t trueBranch, int32_t falseBranch) const {
         if (trueBranch == -1 || falseBranch == -1) return -1;
         if (trueBranch == falseBranch) return trueBranch;
 
-        std::set<int32_t> reachableFromFalse = collectReachable(falseBranch);
-
-        // Идём по ветке TRUE в ширину и возвращаем первую ноду, достижимую из FALSE
-        std::set<int32_t> visitedTrue;
-        std::vector<int32_t> queue;
-
-        int32_t start = resolveTarget(trueBranch);
-        if (start >= 0 && start < static_cast<int32_t>(m_nodes.size())) {
-            visitedTrue.insert(start);
-            queue.push_back(start);
+        const int32_t n = static_cast<int32_t>(m_nodes.size());
+        // 1. Помечаем все ноды, достижимые из FALSE, поколением falseGen
+        const uint32_t falseGen = ++m_bfsGen;
+        m_bfsQueue.clear();
+        int32_t startFalse = resolveTarget(falseBranch);
+        if (startFalse >= 0 && startFalse < n) {
+            m_bfsMark[startFalse] = falseGen;
+            m_bfsQueue.push_back(startFalse);
         }
-
         size_t head = 0;
-        while (head < queue.size()) {
-            int32_t curr = queue[head++];
-            if (reachableFromFalse.contains(curr)) {
-                return curr;
-            }
-
+        while (head < m_bfsQueue.size()) {
+            int32_t curr = m_bfsQueue[head++];
             const auto& node = m_nodes[curr];
-            auto enqueue = [&](int32_t nextRaw) {
+            auto enqueueFalse = [&](int32_t nextRaw) {
                 int32_t next = resolveTarget(nextRaw);
-                if (next >= 0 && next < static_cast<int32_t>(m_nodes.size()) && visitedTrue.insert(next).second) {
-                    queue.push_back(next);
+                if (next >= 0 && next < n && m_bfsMark[next] != falseGen) {
+                    m_bfsMark[next] = falseGen;
+                    m_bfsQueue.push_back(next);
                 }
             };
-
             if (isConditionalBranch(node)) {
-                enqueue(node.c);
-                enqueue(node.d);
+                enqueueFalse(node.c);
+                enqueueFalse(node.d);
             } else if (node.opcode == kAssign || node.opcode == kFunc) {
-                enqueue((node.c != -1) ? node.c : node.d);
+                enqueueFalse((node.c != -1) ? node.c : node.d);
             }
         }
-
+        // 2. Идём в ширину по TRUE поколением trueGen; первая встреча с falseGen — точка слияния
+        const uint32_t trueGen = ++m_bfsGen;
+        m_bfsQueue.clear();
+        int32_t startTrue = resolveTarget(trueBranch);
+        if (startTrue >= 0 && startTrue < n) {
+            if (m_bfsMark[startTrue] == falseGen) {
+                return startTrue;
+            }
+            m_bfsMark[startTrue] = trueGen;
+            m_bfsQueue.push_back(startTrue);
+        }
+        head = 0;
+        while (head < m_bfsQueue.size()) {
+            int32_t curr = m_bfsQueue[head++];
+            const auto& node = m_nodes[curr];
+            auto enqueueTrue = [&](int32_t nextRaw) -> int32_t {
+                int32_t next = resolveTarget(nextRaw);
+                if (next >= 0 && next < n) {
+                    if (m_bfsMark[next] == falseGen) {
+                        return next;
+                    }
+                    if (m_bfsMark[next] != trueGen) {
+                        m_bfsMark[next] = trueGen;
+                        m_bfsQueue.push_back(next);
+                    }
+                }
+                return -1;
+            };
+            if (isConditionalBranch(node)) {
+                if (int32_t found = enqueueTrue(node.c); found != -1) return found;
+                if (int32_t found = enqueueTrue(node.d); found != -1) return found;
+            } else if (node.opcode == kAssign || node.opcode == kFunc) {
+                if (int32_t found = enqueueTrue((node.c != -1) ? node.c : node.d); found != -1) return found;
+            }
+        }
         return -1;
     }
-
     void decompileBlock(int32_t startIdx, int32_t stopIdx, int indent, std::string& out) {
         int32_t curr = resolveTarget(startIdx);
-        std::string pad(static_cast<size_t>(indent) * 4, ' ');
-
-        while (curr >= 0 && curr < static_cast<int32_t>(m_nodes.size()) && curr != stopIdx) {
-            if (!m_visited.insert(curr).second) {
-                m_usedLabels.insert(curr);
-                out += std::format("{}goto label_{};\n", pad, curr);
+        const int32_t n = static_cast<int32_t>(m_nodes.size());
+        while (curr >= 0 && curr < n && curr != stopIdx) {
+            if (m_visited[curr]) {
+                m_usedLabels[curr] = 1;
+                appendIndent(out, indent);
+                std::format_to(std::back_inserter(out), "goto label_{};\n", curr);
                 return;
             }
-
-            out += std::format("/*LABEL_{}*/", curr);
+            m_visited[curr] = 1;
+            std::format_to(std::back_inserter(out), "/LABEL_{}/", curr);
             const auto& node = m_nodes[curr];
-
             if (node.opcode == kAssign) {
                 std::string lhs = decompileExpr(node.a);
-                std::string rhs = decompileExpr(node.b);
-
-                if (node.b >= 0 && node.b < static_cast<int32_t>(m_nodes.size())) {
+                appendIndent(out, indent);
+                out += lhs;
+                out += " = ";
+                decompileExprTo(node.b, out);
+                out += ';';
+                if (node.b >= 0 && node.b < n) {
                     const auto& rhsNode = m_nodes[node.b];
                     if (rhsNode.opcode == kStringLiteral) {
                         registerVariable(lhs, "string");
@@ -322,37 +381,42 @@ private:
                         registerVariable(lhs, "float");
                     }
                 }
-
-                std::string comment = buildDialogComment(node.b);
-                out += std::format("{}{} = {};{}\n", pad, lhs, rhs, comment);
+                appendDialogComment(node.b, out);
+                out += '\n';
                 curr = getNextInstruction(node);
             }
             else if (isConditionalBranch(node)) {
-                std::string cond = decompileExpr(curr);
-                std::string comment = buildDialogComment(curr);
                 int32_t trueTarget = resolveTarget(node.c);
                 int32_t falseTarget = resolveTarget(node.d);
                 int32_t mergeNode = findMergeNode(trueTarget, falseTarget);
-
-                out += std::format("{}if ({}) {{{}\n", pad, cond, comment);
+                appendIndent(out, indent);
+                out += "if (";
+                decompileExprTo(curr, out);
+                out += ") {";
+                appendDialogComment(curr, out);
+                out += '\n';
                 if (trueTarget != mergeNode && trueTarget != -1) {
                     decompileBlock(trueTarget, mergeNode, indent + 1, out);
                 }
-                out += std::format("{}}}\n", pad);
-
+                appendIndent(out, indent);
+                out += "}\n";
                 if (falseTarget != mergeNode && falseTarget != -1) {
-                    out += std::format("{}else {{\n", pad);
+                    appendIndent(out, indent);
+                    out += "else {\n";
                     decompileBlock(falseTarget, mergeNode, indent + 1, out);
-                    out += std::format("{}}}\n", pad);
+                    appendIndent(out, indent);
+                    out += "}\n";
                 }
-
                 curr = mergeNode;
             }
             else if (node.opcode == kFunc) {
                 registerVariable("dummy_res", "int");
-                std::string expr = decompileExpr(curr);
-                std::string comment = buildDialogComment(curr);
-                out += std::format("{}dummy_res = {};{}\n", pad, expr, comment);
+                appendIndent(out, indent);
+                out += "dummy_res = ";
+                decompileExprTo(curr, out);
+                out += ';';
+                appendDialogComment(curr, out);
+                out += '\n';
                 curr = getNextInstruction(node);
             }
             else {
@@ -360,19 +424,33 @@ private:
             }
         }
     }
-
     void cleanupLabels(std::string& body) const {
-        for (size_t i = 0; i < m_nodes.size(); ++i) {
-            std::string marker = std::format("/*LABEL_{}*/", i);
-            size_t pos = body.find(marker);
-            if (pos != std::string::npos) {
-                if (m_usedLabels.contains(static_cast<int32_t>(i))) {
-                    body.replace(pos, marker.size(), std::format("label_{}:\n", i));
-                } else {
-                    body.erase(pos, marker.size());
-                }
+        std::string cleaned;
+        cleaned.reserve(body.size());
+        constexpr std::string_view kPrefix = "/LABEL_";
+        constexpr std::string_view kSuffix = "/";
+        size_t pos = 0;
+        while (pos < body.size()) {
+            size_t markerStart = body.find(kPrefix, pos);
+            if (markerStart == std::string::npos) {
+                cleaned.append(body, pos, std::string::npos);
+                break;
             }
+            cleaned.append(body, pos, markerStart - pos);
+            size_t numStart = markerStart + kPrefix.size();
+            size_t markerEnd = body.find(kSuffix, numStart);
+            if (markerEnd == std::string::npos) {
+                cleaned.append(body, markerStart, std::string::npos);
+                break;
+            }
+            int32_t labelId = 0;
+            std::from_chars(body.data() + numStart, body.data() + markerEnd, labelId);
+            if (labelId >= 0 && static_cast<size_t>(labelId) < m_usedLabels.size() && m_usedLabels[labelId]) {
+                std::format_to(std::back_inserter(cleaned), "label_{}:\n", labelId);
+            }
+            pos = markerEnd + kSuffix.size();
         }
+        body = std::move(cleaned);
     }
 };
 
