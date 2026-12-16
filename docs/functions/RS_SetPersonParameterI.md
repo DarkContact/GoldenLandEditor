@@ -12,6 +12,9 @@ int RS_SetPersonParameterI(string npcTechName, string paramName, int paramValue)
 * **paramName** - название параметра (см. раздел [Parameters](#Parameters))
 * **paramValue** - значение параметра
 
+### Заметки
+Параметры MAXIMUM LIFE, PERCEPTION, LUCK, DEXTERITY, CONSTITUTION, STRENGTH, WISDOM, INTELLIGENCE, EXPERIENCE не изменяются (хотя в оригинальных скриптах игры встречаются)
+
 ### Parameters
 * ENERGY
 * LIFE

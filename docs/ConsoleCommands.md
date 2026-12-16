@@ -119,7 +119,7 @@
 | gv_exotic_items_transfer     | var  | ----- | "Перенос пачек" в настройках (0 - вкл, 1 - выкл )                  |
 | gv_free_camera               | var  | ----- |                                                                    |
 | gv_gm_scroll_delay           | var  | ----- |                                                                    |
-| gv_gm_step_delay             | var  | ----- |                                                                    |
+| gv_gm_step_delay             | var  | ----- | Задержка передвижения по глобальной карте (меньше - быстрее)       |
 | gv_hints_show                | var  | ----- |                                                                    |
 | gv_in_game                   | var  | -H--- |                                                                    |
 | gv_is_multiplayer            | var  | -H--- |                                                                    |
