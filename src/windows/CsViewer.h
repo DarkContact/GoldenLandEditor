@@ -42,6 +42,7 @@ private:
     bool m_showDecompiledWindow = false;
     char m_titleDecompiledBuffer[512];
     std::string m_decompiledCode;
+    int m_sourceVersion = 0;
 
     bool m_onceWhenOpen = false;
     bool m_onceWhenClose = true;

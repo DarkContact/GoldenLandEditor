@@ -221,6 +221,7 @@ void CsViewer::renderDecompiledWindow(bool needUpdate,
             dialogPhrases,
             externalVars
         );
+        ++m_sourceVersion;
 
         StringUtils::formatToBuffer(m_titleDecompiledBuffer, "CS Decompiler ({})###CsDecompilerViewer", title);
     }
@@ -235,6 +236,7 @@ void CsViewer::renderDecompiledWindow(bool needUpdate,
         ImGui::Separator();
 
         ImVec2 availSize = ImGui::GetContentRegionAvail();
+        ImGui::PushID(m_sourceVersion);
         ImGui::InputTextMultiline(
             "##DecompiledSource",
             m_decompiledCode.data(),
@@ -242,6 +244,7 @@ void CsViewer::renderDecompiledWindow(bool needUpdate,
             availSize,
             ImGuiInputTextFlags_ReadOnly
         );
+        ImGui::PopID();
     }
     ImGui::End();
 }
