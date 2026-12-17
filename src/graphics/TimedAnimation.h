@@ -3,6 +3,7 @@
 #include <span>
 
 #include "Texture.h"
+#include "parsers/MDF_Parser.h"
 
 struct TimedAnimation {
 
@@ -14,10 +15,37 @@ struct TimedAnimation {
         assert(!this->textures.empty());
     }
 
+    void setTimes(uint64_t startTimeMs, uint64_t endTimeMs, uint64_t totalDurationMs, bool isReverse, const std::vector<MDF_Params>& params) {
+        this->startTimeMs = startTimeMs;
+        this->endTimeMs = endTimeMs;
+        this->totalDurationMs = totalDurationMs;
+        this->isReverse = isReverse;
+        this->params = params;
+    }
+
+    void update(uint64_t currentTimeMs) {
+        assert(totalDurationMs > 0);
+        assert(this->params.size() >= 2);
+
+        currentParam = &params.front();
+        for (int i = 0; (i + 1) < params.size(); ++i) {
+            const MDF_Params& paramL = params[i];
+            const MDF_Params& paramR = params[i + 1];
+
+            if (currentTimeMs >= paramL.animationTimeMs && currentTimeMs < paramR.animationTimeMs) {
+                currentParam = &params[i];
+                break;
+            }
+        }
+
+        this->currentTimeMs = currentTimeMs;
+        active = (currentTimeMs >= startTimeMs && currentTimeMs < endTimeMs);
+    }
+
     const Texture& currentTexture() const {
         assert(currentTimeMs >= 0 && currentTimeMs < totalDurationMs);
-        int correctedTime = currentTimeMs - startTimeMs;
-        int currentFrame = correctedTime / delayMs;
+        int correctedTime = currentTimeMs - currentParam->animationTimeMs;
+        int currentFrame = currentParam->nFrame + (correctedTime / currentParam->delayMs);
 
         if (currentFrame >= textures.size()) {
             currentFrame = textures.size() - 1;
@@ -37,22 +65,11 @@ struct TimedAnimation {
         return textures[currentFrame];
     }
 
+    float currentAlpha() const {
+        return currentParam->alpha;
+    }
+
     bool isActive() const { return active; }
-
-    void update(uint64_t currentTimeMs) {
-        assert(totalDurationMs > 0);
-
-        this->currentTimeMs = currentTimeMs;
-        active = (currentTimeMs >= startTimeMs && currentTimeMs < endTimeMs);
-    }
-
-    void setTimes(float delayMs, uint64_t startTimeMs, uint64_t endTimeMs, uint64_t totalDurationMs, bool isReverse) {
-        this->delayMs = delayMs;
-        this->startTimeMs = startTimeMs;
-        this->endTimeMs = endTimeMs;
-        this->totalDurationMs = totalDurationMs;
-        this->isReverse = isReverse;
-    }
 
     uint64_t getTotalDurationMs() const {
         return totalDurationMs;
@@ -60,13 +77,14 @@ struct TimedAnimation {
 
 private:
     std::span<const Texture> textures;
-    float delayMs = 0;
     uint64_t startTimeMs = 0;
     uint64_t endTimeMs = 0;
     uint64_t totalDurationMs = 0;
     bool isReverse = false;
+    std::vector<MDF_Params> params;
 
     uint64_t currentTimeMs = 0;
+    const MDF_Params* currentParam = nullptr;
     bool active = false;
 };
 

@@ -134,18 +134,21 @@ void MdfViewer::update(bool& showWindow, SDL_Renderer* renderer, std::string_vie
                                 int animationIndex = 0;
                                 for (const auto& animDesc : layerDesc.animations) {
                                     auto& animation = animationLayer[animationIndex];
-                                    animation.setTimes(animDesc.params.front().delayMs,
-                                                       animDesc.startTimeMs,
+                                    animation.setTimes(animDesc.startTimeMs,
                                                        animDesc.endTimeMs,
                                                        mdfData.totalDurationMs,
-                                                       animDesc.isReverse == 1);
+                                                       animDesc.isReverse == 1,
+                                                       animDesc.params);
 
                                     animation.xOffset = animDesc.xOffset;
                                     animation.yOffset = animDesc.yOffset;
                                     animation.flags = animDesc.params.front().flags;
-                                    animation.alphaValue = animDesc.params.front().alpha * 255.0f;
 
                                     std::string animationPath = std::format("{}/magic/bitmap/{}", rootDirectory, animDesc.animationPath);
+                                    std::optional<std::string> maskAnimationPath;
+                                    if (!animDesc.maskAnimationPath.empty()) {
+                                        maskAnimationPath = std::format("{}/magic/bitmap/{}", rootDirectory, animDesc.maskAnimationPath);
+                                    }
                                     SDL_Color transparentColor = {255, 0, 255, 255};
 
                                     const std::vector<Texture>* textures
@@ -153,10 +156,11 @@ void MdfViewer::update(bool& showWindow, SDL_Renderer* renderer, std::string_vie
                                                                      [&]() -> std::optional<std::vector<Texture>> {
                                                                          std::vector<Texture> result;
                                                                          if (!TextureLoader::loadCountAnimationFromFile(animationPath,
+                                                                             maskAnimationPath,
                                                                              animDesc.framesCount,
                                                                              renderer,
                                                                              result,
-                                                                             (animDesc.maskAnimationPath.empty() ? &transparentColor : nullptr),
+                                                                             (maskAnimationPath ? nullptr : &transparentColor),
                                                                              &m_uiError))
                                                                          {
                                                                              return std::nullopt;
@@ -244,7 +248,7 @@ void MdfViewer::update(bool& showWindow, SDL_Renderer* renderer, std::string_vie
                             ImGui::SetCursorScreenPos(animationPos);
 
                             SDL_SetTextureBlendMode(currentTexture.get(), animation.blendMode());
-                            ImVec4 tintColor{1, 1, 1, animation.alpha() / 255.0f};
+                            ImVec4 tintColor{1, 1, 1, animation.alpha()};
                             ImGui::ImageWithBg((ImTextureID)currentTexture.get(),
                                                ImVec2(currentTexture->w, currentTexture->h),
                                                ImVec2(0, 0), ImVec2(1, 1), m_bgColor, tintColor);

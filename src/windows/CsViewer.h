@@ -22,6 +22,13 @@ public:
     void injectPlaySoundAndGeneratePhrases(std::string_view saveRootDirectory, std::string_view rootDirectory, const std::vector<std::string>& csFiles);
 
 private:
+    void rebuildCache(const std::map<int, std::string>& dialogPhrases);
+
+    void renderDecompiledWindow(bool needUpdate,
+                                std::string_view title,
+                                const std::map<int, std::string>& dialogPhrases,
+                                const StringHashTable<AgeVariable_t>& globalVars);
+
     void injectPlaySoundFunc(CS_Data& csData, size_t insertPos, std::string_view soundFile);
 
     int m_selectedIndex = -1;
@@ -33,6 +40,20 @@ private:
     bool m_showOnlyFunctions = false;
     bool m_showDialogPhrases = true;
     bool m_showExecuteWindow = false;
+
+    struct CachedNodeLine {
+        size_t nodeIndex;
+        std::string text;
+        bool isFunc;
+    };
+
+    std::vector<CachedNodeLine> m_cachedLines;
+    bool m_dirtyCache = true;
+
+    bool m_showDecompiledWindow = false;
+    char m_titleDecompiledBuffer[512];
+    std::string m_decompiledCode;
+    int m_sourceVersion = 0;
 
     bool m_onceWhenOpen = false;
     bool m_onceWhenClose = true;

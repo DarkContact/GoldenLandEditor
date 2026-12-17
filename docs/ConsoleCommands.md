@@ -119,7 +119,7 @@
 | gv_exotic_items_transfer     | var  | ----- | "Перенос пачек" в настройках (0 - вкл, 1 - выкл )                  |
 | gv_free_camera               | var  | ----- |                                                                    |
 | gv_gm_scroll_delay           | var  | ----- |                                                                    |
-| gv_gm_step_delay             | var  | ----- |                                                                    |
+| gv_gm_step_delay             | var  | ----- | Задержка передвижения по глобальной карте (меньше - быстрее)       |
 | gv_hints_show                | var  | ----- |                                                                    |
 | gv_in_game                   | var  | -H--- |                                                                    |
 | gv_is_multiplayer            | var  | -H--- |                                                                    |
@@ -148,7 +148,7 @@
 | gv_relax_time_factor         | var  | ----- |                                                                    |
 | gv_run_always                | var  | ----- |                                                                    |
 | gv_scroll_speed              | var  | ----- |                                                                    |
-| gv_seconds_per_turn          | var  | ----- |                                                                    |
+| gv_seconds_per_turn          | var  | ----- | Влияет на продолжительность в ходах зелий и еды                    |
 | gv_skip_logo                 | var  | -H--- |                                                                    |
 | gv_sound_eax                 | var  | ----- |                                                                    |
 | gv_sound_effect_vol          | var  | ----- |                                                                    |

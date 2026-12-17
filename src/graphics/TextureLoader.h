@@ -3,10 +3,12 @@
 #include <vector>
 #include <string>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 class Texture;
 struct SDL_Renderer;
+struct SDL_Surface;
 struct SDL_Color;
 
 class TextureLoader {
@@ -22,9 +24,10 @@ public:
 
     static bool loadHeightAnimationFromCsxFile(std::string_view fileName, int height, SDL_Renderer* renderer, std::vector<Texture>& outTextures, std::string* error = nullptr);
 
-    static bool loadCountAnimationFromFile(std::string_view fileName, int count, SDL_Renderer* renderer, std::vector<Texture>& outTextures, const SDL_Color* transparentColor, std::string* error = nullptr);
+    static bool loadCountAnimationFromFile(std::string_view fileName, std::optional<std::string_view> alphaFileName, int count, SDL_Renderer* renderer, std::vector<Texture>& outTextures, const SDL_Color* transparentColor, std::string* error = nullptr);
     static bool loadCountAnimationFromCsxFile(std::string_view fileName, int count, SDL_Renderer* renderer, std::vector<Texture>& outTextures, std::string* error = nullptr);
     static bool loadCountAnimationFromBmpFile(std::string_view fileName, int count, SDL_Renderer* renderer, std::vector<Texture>& outTextures, const SDL_Color* transparentColor, std::string* error = nullptr);
+    static bool loadCountAnimationWithAlphaFromBmpFile(std::string_view fileName, std::string_view alphaFileName, int count, SDL_Renderer* renderer, std::vector<Texture>& outTextures, std::string* error = nullptr);
 
 private:
     enum class IntParam {
@@ -37,6 +40,14 @@ private:
                                          SDL_Renderer* renderer,
                                          std::vector<Texture>& outTextures,
                                          std::string* error);
+
+    static bool loadCountAnimationFromBmpSurface(std::string_view fileName,
+                                                 SDL_Surface* surface,
+                                                 int count,
+                                                 SDL_Renderer* renderer,
+                                                 std::vector<Texture>& outTextures,
+                                                 const SDL_Color* transparentColor,
+                                                 std::string* error = nullptr);
 
     static void setTextureModes(Texture& texture);
 };

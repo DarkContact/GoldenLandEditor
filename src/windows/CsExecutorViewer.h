@@ -13,7 +13,7 @@ public:
     CsExecutorViewer();
 
     void update(bool& showWindow,
-                bool& needUpdate,
+                bool needUpdate,
                 std::string_view title,
                 std::span<const CS_Node> nodes,
                 const std::map<int, std::string>& dialogsPhrases,
@@ -26,4 +26,5 @@ private:
     std::unique_ptr<CsExecutor> m_pExecutor = nullptr;
     bool m_isDialog = false;
     bool m_resetAllVariables = false;
+    char m_titleBuffer[512];
 };
