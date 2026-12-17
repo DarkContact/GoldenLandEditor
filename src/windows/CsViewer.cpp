@@ -75,6 +75,7 @@ void CsViewer::update(bool& showWindow,
 
                         needResetScroll = true;
                         needUpdate = true;
+                        m_dirtyCache = true;
                     }
                 }
             }
@@ -85,11 +86,13 @@ void CsViewer::update(bool& showWindow,
 
 
         ImGui::BeginChild("right pane");
-        m_textFilterString.Draw();
+        if (m_textFilterString.Draw()) m_dirtyCache = true;
 
             ImGui::BeginChild("item view", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()), 0, ImGuiWindowFlags_HorizontalScrollbar);
             if (!m_csData.nodes.empty()) {
-                char nodeInfoBuffer[4096];
+                if (m_dirtyCache) {
+                   rebuildCache(dialogPhrases);
+                }
 
                 if (needResetScroll) {
                     ImGui::SetScrollX(0.0f);
@@ -98,50 +101,36 @@ void CsViewer::update(bool& showWindow,
 
                 const ImGuiStyle& style = ImGui::GetStyle();
                 ImGui::PushFont(NULL, style.FontSizeBase - 1.0f);
-                for (size_t i = 0; i < m_csData.nodes.size(); ++i) {
-                    const CS_Node* prevNode = nullptr;
-                    if (i > 0) {
-                        prevNode = &m_csData.nodes[i - 1];
-                    }
 
-                    bool isDialogPhrase = false;
-                    if (prevNode) {
-                        if (prevNode->opcode == kStringVarName) {
-                            if (prevNode->text == "LastPhrase" || prevNode->text == "LastAnswer")
-                                isDialogPhrase = true;
-                        }
+                ImGuiListClipper clipper;
+                clipper.Begin(static_cast<int>(m_cachedLines.size()));
+                while (clipper.Step()) {
+                    for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
+                        const auto& line = m_cachedLines[row];
 
-                        if (prevNode->opcode == kFunc) {
-                            std::string_view funcStr = csFuncToString(prevNode->value);
-                            if (funcStr == "D_Say" || funcStr == "D_Answer")
-                                isDialogPhrase = true;
-                        }
-                    }
+                        bool isExec = m_csExecutorViewer.isNodeExecuted(line.nodeIndex);
+                        ImVec4 textColor = isExec ? m_execTextColor
+                                                  : (line.isFunc ? m_funcTextColor
+                                                                 : style.Colors[ImGuiCol_Text]);
 
-                    const CS_Node& node = m_csData.nodes[i];
-                    node.toStringBuffer(nodeInfoBuffer, (isDialogPhrase && m_showDialogPhrases), dialogPhrases);
-
-                    if (m_showOnlyFunctions && m_funcNodes[i]
-                        || !m_showOnlyFunctions) {
-                        if (m_textFilterString.PassFilter(nodeInfoBuffer)) {
-                            bool isFunc = node.opcode == kFunc;
-                            bool isExec = m_csExecutorViewer.isNodeExecuted(i);
-                            ImVec4 textColor = isExec ? m_execTextColor
-                                                      : (isFunc ? m_funcTextColor
-                                                                : style.Colors[ImGuiCol_Text]);
-                            ImGui::TextColored(textColor, "[i:%zu] %s", i, nodeInfoBuffer);
-                        }
+                        ImGui::PushStyleColor(ImGuiCol_Text, textColor);
+                        ImGui::TextUnformatted(line.text.data(), line.text.data() + line.text.size());
+                        ImGui::PopStyleColor();
                     }
                 }
+
                 ImGui::PopFont();
             } else if (m_selectedIndex >= 0) {
                 ImGui::TextColored(ImVec4(0.9f, 0.0f, 0.0f, 1.0f), "%s", m_csError.c_str());
             }
             ImGui::EndChild();
 
-        ImGui::Checkbox("Funcs only", &m_showOnlyFunctions);
+        if (ImGui::Checkbox("Funcs only", &m_showOnlyFunctions)) m_dirtyCache = true;
         ImGui::SameLine();
-        ImGui::Checkbox("Dialog phrases", &m_showDialogPhrases);
+        if (ImGui::Checkbox("Dialog phrases", &m_showDialogPhrases)) {
+            m_dirtyCache = true;
+            needUpdate = true;
+        }
         ImGui::SameLine();
 
         if (!m_csData.nodes.empty()) {
@@ -200,6 +189,47 @@ void CsViewer::update(bool& showWindow,
         m_onceWhenOpen = false;
         m_onceWhenClose = true;
     }
+}
+
+void CsViewer::rebuildCache(const std::map<int, std::string>& dialogPhrases) {
+    m_cachedLines.clear();
+    m_cachedLines.reserve(m_csData.nodes.size());
+
+    char nodeInfoBuffer[4096];
+    char finalLineBuffer[4200];
+
+    for (size_t i = 0; i < m_csData.nodes.size(); ++i) {
+        if (m_showOnlyFunctions && !m_funcNodes[i]) {
+            continue;
+        }
+
+        bool isDialogPhrase = false;
+        if (i > 0) {
+            const CS_Node& prevNode = m_csData.nodes[i - 1];
+            if (prevNode.opcode == kStringVarName &&
+               (prevNode.text == "LastPhrase" || prevNode.text == "LastAnswer")) {
+                isDialogPhrase = true;
+            } else if (prevNode.opcode == kFunc) {
+                std::string_view funcStr = csFuncToString(prevNode.value);
+                if (funcStr == "D_Say" || funcStr == "D_Answer") {
+                    isDialogPhrase = true;
+                }
+            }
+        }
+
+        const CS_Node& node = m_csData.nodes[i];
+        node.toStringBuffer(nodeInfoBuffer, (isDialogPhrase && m_showDialogPhrases), dialogPhrases);
+
+        if (m_textFilterString.PassFilter(nodeInfoBuffer)) {
+            int len = snprintf(finalLineBuffer, sizeof(finalLineBuffer), "[i:%zu] %s", i, nodeInfoBuffer);
+            m_cachedLines.push_back({
+                i,
+                std::string(finalLineBuffer, len > 0 ? len : 0),
+                node.opcode == kFunc
+            });
+        }
+    }
+    m_dirtyCache = false;
 }
 
 void CsViewer::renderDecompiledWindow(bool needUpdate,
