@@ -27,7 +27,8 @@ void CsViewer::update(bool& showWindow,
     if (showWindow && !csFiles.empty()) {
         m_onceWhenClose = false;
         bool needResetScroll = false;
-        bool needUpdate = false;
+        bool needUpdateExecutor = false;
+        bool needUpdateDecompiler = false;
 
         if (!m_onceWhenOpen) {
             /*Unused*/
@@ -74,7 +75,8 @@ void CsViewer::update(bool& showWindow,
                         }
 
                         needResetScroll = true;
-                        needUpdate = true;
+                        needUpdateExecutor = true;
+                        needUpdateDecompiler = true;
                         m_dirtyCache = true;
                     }
                 }
@@ -125,11 +127,13 @@ void CsViewer::update(bool& showWindow,
             }
             ImGui::EndChild();
 
-        if (ImGui::Checkbox("Funcs only", &m_showOnlyFunctions)) m_dirtyCache = true;
+        if (ImGui::Checkbox("Funcs only", &m_showOnlyFunctions)) {
+            m_dirtyCache = true;
+        }
         ImGui::SameLine();
         if (ImGui::Checkbox("Dialog phrases", &m_showDialogPhrases)) {
             m_dirtyCache = true;
-            needUpdate = true;
+            needUpdateDecompiler = true;
         }
         ImGui::SameLine();
 
@@ -137,7 +141,7 @@ void CsViewer::update(bool& showWindow,
             ImGui::BeginDisabled(m_showExecuteWindow);
             if (ImGui::Button("Execute")) {
                 m_showExecuteWindow = true;
-                needUpdate = true;
+                needUpdateExecutor = true;
             }
             ImGui::EndDisabled();
         }
@@ -150,7 +154,7 @@ void CsViewer::update(bool& showWindow,
             ImGui::BeginDisabled(m_showDecompiledWindow);
             if (ImGui::Button("Decompile")) {
                 m_showDecompiledWindow = true;
-                needUpdate = true;
+                needUpdateDecompiler = true;
             }
             ImGui::EndDisabled();
         }
@@ -162,13 +166,13 @@ void CsViewer::update(bool& showWindow,
         if (m_selectedIndex >= 0) {
             std::string_view title = csFiles[m_selectedIndex];
 
-            renderDecompiledWindow(needUpdate,
+            renderDecompiledWindow(needUpdateDecompiler,
                                    title,
                                    dialogPhrases,
                                    globalVars);
 
             m_csExecutorViewer.update(m_showExecuteWindow,
-                                      needUpdate,
+                                      needUpdateExecutor,
                                       title,
                                       m_csData.nodes,
                                       dialogPhrases,

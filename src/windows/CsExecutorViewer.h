@@ -13,7 +13,7 @@ public:
     CsExecutorViewer();
 
     void update(bool& showWindow,
-                bool& needUpdate,
+                bool needUpdate,
                 std::string_view title,
                 std::span<const CS_Node> nodes,
                 const std::map<int, std::string>& dialogsPhrases,

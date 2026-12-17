@@ -12,24 +12,20 @@
 CsExecutorViewer::CsExecutorViewer() {}
 
 void CsExecutorViewer::update(bool& showWindow,
-                              bool& needUpdate,
+                              bool needUpdate,
                               std::string_view title,
                               std::span<const CS_Node> nodes,
                               const std::map<int, std::string>& dialogsPhrases,
                               const StringHashTable<AgeVariable_t>& globalVars)
 {
-    if (!showWindow)
-        return;
-
     if (needUpdate) {
         m_pExecutor = std::make_unique<CsExecutor>(nodes, globalVars);
         m_isDialog = false;
-        needUpdate = false;
 
         StringUtils::formatToBuffer(m_titleBuffer, "CS Executor ({})###CsExecutorViewer", title);
     }
 
-    if (m_pExecutor && !nodes.empty()) {
+    if (showWindow && m_pExecutor && !nodes.empty()) {
         ImGui::SetNextWindowSize({600, 500}, ImGuiCond_FirstUseEver);
         if (ImGui::Begin(m_titleBuffer, &showWindow, ImGuiWindowFlags_HorizontalScrollbar)) {
 
